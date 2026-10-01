@@ -22,13 +22,41 @@ You'll need a free Gemini API key (see below) — it's entered directly in the a
 | 📄 Read Text | Reads any visible text aloud, word for word |
 | 🏆 **Fan Mode** | Hypes up jerseys, scarves, flags, and fan gear like a stadium commentator |
 
+## 🖍️ Mark objects, share, and open from gallery
+
+These features turn AI Camera from "describe it to me" into "show it to someone else":
+
+- **🖼️ Open photo from gallery** — analyze any photo already on your phone (or computer), not just a new camera shot. Works even when no camera is available.
+- **🖍️ Mark objects** — after a photo is taken or loaded, type or *say* (🎤 button) what should be marked, for example *"the water taps"*. Gemini finds every matching object, and the app draws a thick, **numbered** box around each one (numbered left to right). The app then tells you where each one is: *"1. left, blue tap for cold water. 2. right, red tap for hot water."*
+- **✅ Self-check** — because a blind user can't see whether a box landed in the right place, the app sends the *marked* photo back to Gemini and asks it to verify each box and point out anything missed, before you share it.
+- **📤 Share** — share the marked photo or the original straight to Viber, WhatsApp, email, or any app via the phone's share menu (Web Share API). On browsers without a share menu, the photo is saved instead.
+- **💾 Save photo** and **👁️ Show original / Show marked** toggle.
+- **🎨 Marking color** setting — yellow (default), red, green, pink, or light blue. Every box also has a dark outline so it's visible on any background.
+
+Real-life example this was built for: photographing a water dispenser, marking its taps, and sending the marked photo to a seller of child-safety taps.
+
 ## 🛠 How it works
 
 - Pure HTML/CSS/JS, no build step, no backend server required
 - Camera access via `getUserMedia` (rear camera preferred)
-- Each photo is sent straight from the browser to the **Gemini API** (`gemini-1.5-flash`) with a mode-specific prompt
+- Photos can also be loaded from the gallery with a standard file picker (`<input type="file" accept="image/*">`)
+- Images are downscaled to max 1600 px on the longest side before being sent, to keep requests fast
+- Each photo is sent straight from the browser to the **Gemini API** (`gemini-flash-latest`) with a mode-specific prompt
+- **Marking** uses Gemini's object detection: it returns `box_2d` coordinates (normalized 0–1000) as JSON, and the boxes are drawn on a `<canvas>` with a small safety margin. A second Gemini call checks the marked image.
+- **Voice input** for "what to mark" uses the browser's Speech Recognition (Chrome on Android supports it); typing always works too
+- **Sharing** uses the Web Share API with image files; there's a download fallback
+- The **Speech language** setting also sets the language Gemini answers in (English, Serbian in Latin script, or Croatian)
 - The response is read aloud using the browser's built-in **Web Speech API** — free, no extra API needed
-- Your Gemini API key is stored only in your browser's `localStorage` — it's never sent anywhere except Google's API
+- Your Gemini API key and settings are stored only in your browser's `localStorage` — the key is never sent anywhere except Google's API
+
+## ♿ Accessibility
+
+Built to be fully usable by blind users (TalkBack, JAWS, NVDA, VoiceOver) and sighted users alike:
+
+- Every button has a clear text label; status messages are announced through a live region and spoken aloud
+- Marking results are given as a numbered, spoken list of positions — no need to see the photo
+- The marked photo's alt text says what was marked and in which color
+- Visible focus outlines for keyboard users; high-contrast boxes with dark outlines for sighted users
 
 ## 🔑 Get a free Gemini API key
 

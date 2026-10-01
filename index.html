@@ -237,6 +237,64 @@
     vertical-align: middle; margin-right: 6px;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* SOURCE ROW (camera + gallery) */
+  #gallery-btn {
+    padding: 12px 18px; border-radius: var(--radius-sm);
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  #gallery-btn:active { background: var(--surface2); }
+  .visually-hidden {
+    position: absolute !important; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0; padding: 0; margin: -1px;
+  }
+
+  /* MARK PANEL */
+  #mark-box {
+    width: 100%; max-width: 480px;
+    background: var(--surface); border: 1px solid var(--gold);
+    border-radius: var(--radius); padding: 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  #mark-box[hidden] { display: none; }
+  #mark-box h2 { font-size: 16px; font-weight: 700; color: var(--gold); }
+  #mark-box label { font-size: 14px; color: var(--text2); }
+  .mark-row { display: flex; gap: 8px; }
+  #mark-input {
+    flex: 1; min-width: 0; background: var(--surface2); color: var(--text);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 12px 14px; font-size: 16px; outline: none;
+  }
+  #mark-input:focus { border-color: var(--gold); }
+  #mic-btn {
+    width: 52px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+    background: var(--surface2); font-size: 22px; cursor: pointer; color: var(--text);
+  }
+  #mic-btn.listening { background: var(--red); border-color: var(--red); }
+  #mark-btn {
+    padding: 14px; border-radius: var(--radius-sm); border: none;
+    background: var(--gold); color: #1a1a1a; font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  #mark-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  #mark-result { font-size: 15px; line-height: 1.7; color: var(--text); white-space: pre-line; }
+  #mark-result:empty { display: none; }
+
+  /* SHARE ROW */
+  .share-row { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; max-width: 480px; }
+  .share-row[hidden] { display: none; }
+  .share-row button {
+    flex: 1 1 140px; padding: 14px 10px; border-radius: var(--radius-sm);
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  .share-row button[hidden] { display: none; }
+  .share-row button:active { background: var(--surface2); }
+  #share-marked-btn { background: var(--green); border-color: var(--green); color: #062b12; }
+
+  button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 3px solid var(--gold); outline-offset: 2px;
+  }
 </style>
 </head>
 <body>
@@ -292,6 +350,8 @@
 <div id="snap-wrap">
   <button id="snap-btn" onclick="capture()" aria-label="Take photo">📸</button>
   <span id="snap-label" aria-hidden="true">Press to take a photo</span>
+  <button id="gallery-btn" onclick="openGallery()">🖼️ Open photo from gallery</button>
+  <input type="file" id="gallery-input" accept="image/*" class="visually-hidden" tabindex="-1" aria-hidden="true">
 </div>
 
 <div id="result-box" aria-live="polite">
@@ -306,6 +366,26 @@
   <button class="action-btn" id="retry-btn" onclick="resetCamera()" aria-label="New photo">
     🔄 New photo
   </button>
+</div>
+
+<!-- MARK OBJECTS -->
+<section id="mark-box" aria-labelledby="mark-heading" hidden>
+  <h2 id="mark-heading">🖍️ Mark objects on this photo</h2>
+  <label for="mark-input">What should be marked? For example: the water taps</label>
+  <div class="mark-row">
+    <input type="text" id="mark-input" autocomplete="off" enterkeyhint="go">
+    <button id="mic-btn" onclick="listenForTarget()" aria-label="Say what to mark">🎤</button>
+  </div>
+  <button id="mark-btn" onclick="markObjects()">Mark on photo</button>
+  <div id="mark-result"></div>
+</section>
+
+<!-- SHARE / SAVE -->
+<div class="share-row" id="share-row" role="group" aria-label="Share or save the photo" hidden>
+  <button id="share-marked-btn" onclick="shareImage('marked')" hidden>📤 Share marked photo</button>
+  <button id="share-original-btn" onclick="shareImage('original')">📤 Share original photo</button>
+  <button id="save-btn" onclick="saveImage()">💾 Save photo</button>
+  <button id="toggle-view-btn" onclick="toggleView()" hidden>👁️ Show original</button>
 </div>
 
 <!-- SETTINGS -->
@@ -329,6 +409,19 @@
         <option value="en-US">English</option>
         <option value="sr-RS">Serbian</option>
         <option value="hr-HR">Croatian</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <div>
+        <span>Marking color</span>
+        <label>Color of the boxes drawn around marked objects</label>
+      </div>
+      <select id="color-select" aria-label="Marking color" onchange="updateColor(this.value)">
+        <option value="yellow">Yellow</option>
+        <option value="red">Red</option>
+        <option value="green">Green</option>
+        <option value="magenta">Pink</option>
+        <option value="cyan">Light blue</option>
       </select>
     </div>
     <div class="setting-row">
@@ -359,6 +452,16 @@ const viewfinder = document.getElementById('viewfinder');
 const apiModal   = document.getElementById('api-modal');
 const apiInput   = document.getElementById('api-input');
 const apiError   = document.getElementById('api-error');
+const galleryBtn   = document.getElementById('gallery-btn');
+const galleryInput = document.getElementById('gallery-input');
+const markBox      = document.getElementById('mark-box');
+const markInput    = document.getElementById('mark-input');
+const markBtn      = document.getElementById('mark-btn');
+const micBtn       = document.getElementById('mic-btn');
+const markResult   = document.getElementById('mark-result');
+const shareRow     = document.getElementById('share-row');
+const shareMarkedBtn = document.getElementById('share-marked-btn');
+const toggleViewBtn  = document.getElementById('toggle-view-btn');
 
 let currentMode = 'general';
 let lastDesc    = '';
@@ -367,8 +470,17 @@ let speechRate  = 0.9;
 let speechLang  = 'en-US';
 let selVoice    = null;
 let GEMINI_KEY  = '';
+let markColor   = 'yellow';
 
-const STORAGE_KEY = 'gemini_api_key';
+// Current photo state
+let originalDataUrl = '';   // the photo as taken / loaded
+let markedDataUrl   = '';   // the photo with boxes drawn on it
+let showingMarked   = false;
+let busy            = false;
+
+const STORAGE_KEY  = 'gemini_api_key';
+const SETTINGS_KEY = 'ai_camera_settings';
+const MAX_SIDE     = 1600;  // longest side of images sent to Gemini
 
 const modeNames = {
   general: 'General description',
@@ -378,13 +490,53 @@ const modeNames = {
   fan:     'Fan Mode'
 };
 
-const prompts = {
-  general: 'Describe in detail what you see in this image. Mention all objects, colors, people, text, and the room. Speak precisely, as if describing it to someone who cannot see. Answer in English.',
-  sell:    'Analyze the object in the image as if writing a for-sale listing. Include: name, color, condition (damage, scratches), and any details important for a buyer. Be specific. Answer in English.',
-  person:  'Describe the person or people in the image: how many, estimated age, clothing and colors, hair, general appearance. Do not state a name. Answer in English.',
-  text:    'Read aloud all the text visible in the image, word for word. If there is no text, say so. Answer in English.',
-  fan:     'You are a hyped-up sports commentator at a stadium. Look at this image — it might be a jersey, scarf, flag, banner, stadium, or fan gear — and describe it with pure excitement and passion, like you are hyping up the crowd before a big match. Call out colors, team details, logos, and anything that shows team spirit. Keep it fun, energetic, and short (2-4 sentences). Answer in English.'
+// The answer language follows the "Speech language" setting
+const answerLangs = {
+  'en-US': 'English',
+  'sr-RS': 'Serbian, written in the Latin alphabet (latinica)',
+  'hr-HR': 'Croatian'
 };
+function answerLang() { return answerLangs[speechLang] || 'English'; }
+
+const colorValues = {
+  yellow:  { stroke: '#FFE600', name: 'yellow' },
+  red:     { stroke: '#FF2D2D', name: 'red' },
+  green:   { stroke: '#00E05A', name: 'green' },
+  magenta: { stroke: '#FF2BD6', name: 'pink' },
+  cyan:    { stroke: '#00E5FF', name: 'light blue' }
+};
+
+function promptFor(mode) {
+  const L = answerLang();
+  const p = {
+    general: 'Describe in detail what you see in this image. Mention all objects, colors, people, text, and the room. Speak precisely, as if describing it to someone who cannot see.',
+    sell:    'Analyze the object in the image as if writing a for-sale listing. Include: name, color, condition (damage, scratches), and any details important for a buyer. Be specific.',
+    person:  'Describe the person or people in the image: how many, estimated age, clothing and colors, hair, general appearance. Do not state a name.',
+    text:    'Read aloud all the text visible in the image, word for word. If there is no text, say so.',
+    fan:     'You are a hyped-up sports commentator at a stadium. Look at this image — it might be a jersey, scarf, flag, banner, stadium, or fan gear — and describe it with pure excitement and passion, like you are hyping up the crowd before a big match. Call out colors, team details, logos, and anything that shows team spirit. Keep it fun, energetic, and short (2-4 sentences).'
+  };
+  return p[mode] + ' Answer in ' + L + '.';
+}
+
+// --- SETTINGS PERSISTENCE ---
+function loadSettings() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    if (s.rate)  { speechRate = s.rate; document.getElementById('rate-slider').value = s.rate; }
+    if (s.lang)  { speechLang = s.lang; document.getElementById('voice-select').value = s.lang; }
+    if (s.color && colorValues[s.color]) { markColor = s.color; document.getElementById('color-select').value = s.color; }
+    if (typeof s.autoSpeak === 'boolean') document.getElementById('auto-speak').checked = s.autoSpeak;
+  } catch(e) {}
+}
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      rate: speechRate, lang: speechLang, color: markColor,
+      autoSpeak: document.getElementById('auto-speak').checked
+    }));
+  } catch(e) {}
+}
+document.getElementById('auto-speak').addEventListener('change', saveSettings);
 
 // --- API KEY ---
 function loadApiKey() {
@@ -427,18 +579,15 @@ function changeApiKey() {
   setTimeout(() => apiInput.focus(), 300);
 }
 
-// Allow Enter key on the input field
 apiInput.addEventListener('keydown', e => { if (e.key === 'Enter') saveApiKey(); });
 
 // --- VOICE ---
 function loadVoices() {
   const voices = window.speechSynthesis.getVoices();
-  selVoice = voices.find(v => v.lang.startsWith('en')) ||
-             voices.find(v => v.lang.startsWith('sr')) ||
-             voices.find(v => v.lang.startsWith('hr')) || null;
+  const base = speechLang.split('-')[0];
+  selVoice = voices.find(v => v.lang.startsWith(base)) || null;
 }
 window.speechSynthesis.onvoiceschanged = loadVoices;
-loadVoices();
 
 function speak(text, cancel) {
   if (!window.speechSynthesis) return;
@@ -450,16 +599,22 @@ function speak(text, cancel) {
   speechSynthesis.speak(utt);
 }
 
-function updateRate(val) { speechRate = parseFloat(val); speak('Rate: ' + val, true); }
+function updateRate(val) { speechRate = parseFloat(val); saveSettings(); speak('Rate: ' + val, true); }
 function updateVoice(lang) {
   speechLang = lang;
-  const voices = window.speechSynthesis.getVoices();
-  selVoice = voices.find(v => v.lang.startsWith(lang.split('-')[0])) || null;
-  speak('Voice changed.', true);
+  loadVoices();
+  saveSettings();
+  speak('Voice changed. Descriptions will now be in ' + (answerLangs[lang] || 'English').split(',')[0] + '.', true);
+}
+function updateColor(c) {
+  markColor = c;
+  saveSettings();
+  speak('Marking color: ' + colorValues[c].name, true);
 }
 
 // --- UI ---
 function setStatus(msg, cls) { statusEl.innerHTML = msg; statusEl.className = cls || ''; }
+function setStatusText(msg, cls) { statusEl.textContent = msg; statusEl.className = cls || ''; }
 
 function setMode(btn) {
   document.querySelectorAll('.mode-btn').forEach(b => {
@@ -488,99 +643,419 @@ async function startCamera() {
     });
     video.srcObject = stream;
     await video.play();
-    setStatus('Ready — press the button to take a photo', 'success');
-    speak('The app is ready. Choose a mode and press the button to take a photo.', true);
+    setStatus('Ready — take a photo or open one from the gallery', 'success');
+    speak('The app is ready. Choose a mode, then take a photo, or open one from the gallery.', true);
     snapBtn.disabled = false;
     snapLabel.textContent = 'Press to take a photo';
   } catch (e) {
-    setStatus('Camera not available. Go to Settings → Safari → Camera → Allow.', 'error');
-    speak('Error. Camera not available.', true);
+    setStatus('Camera not available. You can still open a photo from the gallery.', 'error');
+    speak('Camera not available. You can still open a photo from the gallery.', true);
     snapBtn.disabled = true;
   }
 }
 
-function capture() {
-  if (snapBtn.disabled) return;
-  snapBtn.disabled = true;
-  snapLabel.textContent = 'Analyzing...';
-  setStatus('<span class="spinner"></span>Analyzing image, please wait...', 'loading');
-  speak('Taking the photo and analyzing it. Please wait.', true);
+function stopCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+}
 
+function capture() {
+  if (snapBtn.disabled || busy) return;
   canvas.width  = video.videoWidth  || 1280;
   canvas.height = video.videoHeight || 960;
   canvas.getContext('2d').drawImage(video, 0, 0);
+  const dataUrl = downscale(canvas).toDataURL('image/jpeg', 0.88);
+  stopCamera();
+  speak('Taking the photo and analyzing it. Please wait.', true);
+  usePhoto(dataUrl, 'Photo taken with camera');
+}
 
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+// --- GALLERY ---
+function openGallery() {
+  if (busy) return;
+  if (!GEMINI_KEY) { apiModal.classList.remove('hidden'); apiInput.focus(); return; }
+  galleryInput.value = '';
+  galleryInput.click();
+}
+
+galleryInput.addEventListener('change', () => {
+  const file = galleryInput.files && galleryInput.files[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    setStatusText('That file is not an image.', 'error');
+    speak('That file is not an image.', true);
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    const dataUrl = downscale(canvas).toDataURL('image/jpeg', 0.9);
+    stopCamera();
+    speak('Photo loaded from gallery. Analyzing it. Please wait.', true);
+    usePhoto(dataUrl, 'Photo from gallery: ' + file.name);
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    setStatusText('Could not open this image.', 'error');
+    speak('Could not open this image.', true);
+  };
+  img.src = url;
+});
+
+// Returns a canvas no larger than MAX_SIDE on its longest side
+function downscale(src) {
+  const scale = Math.min(1, MAX_SIDE / Math.max(src.width, src.height));
+  if (scale === 1) return src;
+  const c = document.createElement('canvas');
+  c.width = Math.round(src.width * scale);
+  c.height = Math.round(src.height * scale);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+
+// Common path for camera photos and gallery photos
+function usePhoto(dataUrl, altText) {
+  originalDataUrl = dataUrl;
+  markedDataUrl = '';
+  showingMarked = false;
   previewImg.src = dataUrl;
+  previewImg.alt = altText;
   previewImg.style.display = 'block';
   viewfinder.style.display = 'none';
-  if (stream) stream.getTracks().forEach(t => t.stop());
-
+  snapBtn.disabled = true;
+  markResult.textContent = '';
+  markBox.hidden = false;
+  shareRow.hidden = false;
+  shareMarkedBtn.hidden = true;
+  toggleViewBtn.hidden = true;
+  retryBtn.style.display = 'flex';
   analyzeImage(dataUrl.split(',')[1]);
 }
 
+// --- GEMINI ---
+async function callGemini(base64, promptText, wantJson) {
+  const body = {
+    contents: [{ parts: [
+      { inline_data: { mime_type: 'image/jpeg', data: base64 } },
+      { text: promptText }
+    ]}]
+  };
+  if (wantJson) body.generationConfig = { responseMimeType: 'application/json' };
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${GEMINI_KEY}`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+  );
+  if (!res.ok) {
+    let msg = 'HTTP ' + res.status;
+    try { const err = await res.json(); msg = err?.error?.message || msg; } catch(e) {}
+    throw new Error(msg);
+  }
+  const data = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  return parts.map(p => p.text || '').join('').trim();
+}
+
+function parseJson(text) {
+  const cleaned = text.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  return JSON.parse(cleaned);
+}
+
 async function analyzeImage(base64) {
+  busy = true;
+  snapLabel.textContent = 'Analyzing...';
+  setStatus('<span class="spinner"></span>Analyzing image, please wait...', 'loading');
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${GEMINI_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{
-            parts: [
-              { inline_data: { mime_type: 'image/jpeg', data: base64 } },
-              { text: prompts[currentMode] }
-            ]
-          }]
-        })
-      }
-    );
-
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err?.error?.message || 'HTTP ' + res.status);
-    }
-
-    const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'No description available.';
-
+    const text = (await callGemini(base64, promptFor(currentMode), false)) || 'No description available.';
     lastDesc = text;
     resultText.textContent = text;
     resultBox.style.display = 'block';
     speakBtn.style.display  = 'flex';
-    retryBtn.style.display  = 'flex';
-    setStatus('Analysis complete', 'success');
+    setStatus('Analysis complete. You can now mark objects or share the photo.', 'success');
     snapLabel.textContent = '';
     if (document.getElementById('auto-speak').checked) speak(text, true);
-
   } catch (e) {
-    setStatus('Error: ' + e.message, 'error');
-    speak('Error during analysis. Please try again.', true);
-    snapBtn.disabled = false;
-    snapLabel.textContent = 'Press to take a photo';
-    retryBtn.style.display = 'flex';
+    setStatusText('Error: ' + e.message, 'error');
+    speak('Error during analysis. You can still mark objects or try a new photo.', true);
+    snapLabel.textContent = '';
+  } finally {
+    busy = false;
   }
 }
 
 function speakResult() { if (lastDesc) speak(lastDesc, true); }
 
+// --- VOICE INPUT FOR "WHAT TO MARK" ---
+let recognizer = null;
+function listenForTarget() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    setStatusText('Voice input is not supported in this browser. Please type what to mark.', 'error');
+    speak('Voice input is not supported in this browser. Please type what to mark.', true);
+    markInput.focus();
+    return;
+  }
+  if (recognizer) { recognizer.stop(); return; }
+  speechSynthesis.cancel();
+  recognizer = new SR();
+  recognizer.lang = speechLang;
+  recognizer.interimResults = false;
+  recognizer.maxAlternatives = 1;
+  micBtn.classList.add('listening');
+  micBtn.setAttribute('aria-label', 'Listening. Press to stop.');
+  setStatusText('Listening… say what to mark.', 'loading');
+  recognizer.onresult = e => {
+    const said = e.results[0][0].transcript.trim();
+    markInput.value = said;
+    setStatusText('Heard: ' + said, 'success');
+    markObjects();
+  };
+  recognizer.onerror = e => {
+    setStatusText('Did not catch that (' + e.error + '). Try again or type it.', 'error');
+    speak('Did not catch that. Try again or type it.', true);
+  };
+  recognizer.onend = () => {
+    recognizer = null;
+    micBtn.classList.remove('listening');
+    micBtn.setAttribute('aria-label', 'Say what to mark');
+  };
+  recognizer.start();
+}
+
+markInput.addEventListener('keydown', e => { if (e.key === 'Enter') markObjects(); });
+
+// --- MARK OBJECTS ---
+async function markObjects() {
+  const target = markInput.value.trim();
+  if (!originalDataUrl) return;
+  if (!target) {
+    setStatusText('First type or say what should be marked.', 'error');
+    speak('First type or say what should be marked.', true);
+    markInput.focus();
+    return;
+  }
+  if (busy) { speak('Please wait, still working.', true); return; }
+  busy = true;
+  markBtn.disabled = true;
+  markResult.textContent = '';
+  setStatus('<span class="spinner"></span>Looking for: ' + escapeHtml(target), 'loading');
+  speak('Looking for ' + target + '. Please wait.', true);
+
+  const L = answerLang();
+  try {
+    // 1) Find the objects and their boxes
+    const findPrompt =
+      `Find every "${target}" in this image. ` +
+      `Return ONLY JSON in this shape: {"items":[{"box_2d":[ymin,xmin,ymax,xmax],"position":"..."}],"summary":"..."}. ` +
+      `box_2d values are integers normalized to 0-1000, and each box must enclose the whole object. ` +
+      `"position" is a short description in ${L} of where this item is in the photo and how to tell it apart (left/right, top/bottom, color, what it is next to). ` +
+      `"summary" is one sentence in ${L} saying how many were found. ` +
+      `If none are visible, return an empty items array and say so in the summary. Do not mark anything that is not a "${target}".`;
+    const found = parseJson(await callGemini(originalDataUrl.split(',')[1], findPrompt, true));
+    const items = (found.items || []).filter(it => Array.isArray(it.box_2d) && it.box_2d.length === 4);
+
+    if (!items.length) {
+      markResult.textContent = found.summary || 'Nothing was found.';
+      setStatusText('Nothing to mark.', 'error');
+      speak(found.summary || 'Nothing was found.', true);
+      return;
+    }
+
+    // Number them left to right, then top to bottom
+    items.sort((a, b) => (a.box_2d[1] - b.box_2d[1]) || (a.box_2d[0] - b.box_2d[0]));
+
+    // 2) Draw the boxes
+    markedDataUrl = await drawMarks(originalDataUrl, items);
+    showMarked(true);
+    shareMarkedBtn.hidden = false;
+    toggleViewBtn.hidden = false;
+
+    let report = (found.summary || '') + '\n' +
+      items.map((it, i) => (i + 1) + '. ' + (it.position || '')).join('\n');
+    markResult.textContent = report;
+    setStatus('<span class="spinner"></span>Marked. Double-checking the marks…', 'loading');
+    speak(report.replace(/\n/g, ' '), true);
+
+    // 3) Self-check: show Gemini the marked photo and ask if the marks are right
+    try {
+      const colorName = colorValues[markColor].name;
+      const checkPrompt =
+        `This photo has numbered ${colorName} boxes drawn on it. They were meant to mark every "${target}". ` +
+        `Check each numbered box. Return ONLY JSON: {"all_correct": true or false, "summary": "..."}. ` +
+        `"summary" is one or two sentences in ${L} for a blind user: say whether the boxes are on the right objects, ` +
+        `name any box number that is wrong, and mention any "${target}" that is visible but not marked.`;
+      const check = parseJson(await callGemini(markedDataUrl.split(',')[1], checkPrompt, true));
+      if (check.summary) {
+        report += '\n\n' + (check.all_correct ? '✅ ' : '⚠️ ') + check.summary;
+        markResult.textContent = report;
+        speak(check.summary, false);
+      }
+      setStatusText(check.all_correct
+        ? 'Marked and checked. You can share the marked photo now.'
+        : 'Marked, but the check found a problem. Listen to the result before sharing.',
+        check.all_correct ? 'success' : 'error');
+    } catch (e) {
+      setStatusText('Marked. The double-check could not run, but the marked photo is ready.', 'success');
+    }
+  } catch (e) {
+    setStatusText('Marking failed: ' + e.message, 'error');
+    speak('Marking failed. Please try again.', true);
+  } finally {
+    busy = false;
+    markBtn.disabled = false;
+  }
+}
+
+function drawMarks(srcUrl, items) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const W = img.naturalWidth, H = img.naturalHeight;
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const color = colorValues[markColor].stroke;
+      const line = Math.max(4, Math.round(Math.max(W, H) / 140));
+      const fontSize = Math.max(22, Math.round(Math.max(W, H) / 28));
+      ctx.lineJoin = 'round';
+
+      items.forEach((it, i) => {
+        let [ymin, xmin, ymax, xmax] = it.box_2d.map(Number);
+        // Convert 0-1000 to pixels and add a little margin so the object is surely inside
+        let x1 = xmin / 1000 * W, x2 = xmax / 1000 * W;
+        let y1 = ymin / 1000 * H, y2 = ymax / 1000 * H;
+        const padX = (x2 - x1) * 0.08 + line, padY = (y2 - y1) * 0.08 + line;
+        x1 = Math.max(line / 2, x1 - padX); x2 = Math.min(W - line / 2, x2 + padX);
+        y1 = Math.max(line / 2, y1 - padY); y2 = Math.min(H - line / 2, y2 + padY);
+
+        // Dark outline under the colored line so it shows on any background
+        ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+        ctx.lineWidth = line + Math.max(3, line / 2);
+        ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = line;
+        ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+
+        // Number badge
+        const label = String(i + 1);
+        ctx.font = `bold ${fontSize}px sans-serif`;
+        const r = fontSize * 0.75;
+        let cx = x1 + r, cy = y1 - r - line;
+        if (cy - r < 0) cy = y1 + r + line;          // no room above: put it inside
+        cx = Math.min(Math.max(cx, r), W - r);
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = color; ctx.fill();
+        ctx.lineWidth = Math.max(2, line / 2); ctx.strokeStyle = '#000'; ctx.stroke();
+        ctx.fillStyle = '#000';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(label, cx, cy + 1);
+      });
+      resolve(c.toDataURL('image/jpeg', 0.92));
+    };
+    img.onerror = reject;
+    img.src = srcUrl;
+  });
+}
+
+function showMarked(on) {
+  showingMarked = on && !!markedDataUrl;
+  previewImg.src = showingMarked ? markedDataUrl : originalDataUrl;
+  previewImg.alt = showingMarked
+    ? 'Photo with ' + colorValues[markColor].name + ' numbered boxes marking: ' + markInput.value.trim()
+    : 'Original photo, without marks';
+  toggleViewBtn.textContent = showingMarked ? '👁️ Show original' : '👁️ Show marked';
+}
+
+function toggleView() {
+  showMarked(!showingMarked);
+  speak(showingMarked ? 'Showing the marked photo.' : 'Showing the original photo.', true);
+}
+
+// --- SHARE / SAVE ---
+async function dataUrlToFile(dataUrl, name) {
+  const blob = await (await fetch(dataUrl)).blob();
+  return new File([blob], name, { type: 'image/jpeg' });
+}
+
+function fileName(kind) {
+  const d = new Date();
+  const stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') +
+                '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
+  return `ai-camera-${kind}-${stamp}.jpg`;
+}
+
+async function shareImage(kind) {
+  const url = kind === 'marked' ? markedDataUrl : originalDataUrl;
+  if (!url) return;
+  const file = await dataUrlToFile(url, fileName(kind));
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'AI Camera photo' });
+      setStatusText('Shared.', 'success');
+    } catch (e) {
+      if (e.name !== 'AbortError') {
+        setStatusText('Sharing failed: ' + e.message, 'error');
+        speak('Sharing failed.', true);
+      }
+    }
+  } else {
+    // Desktop browsers without a share menu: save instead
+    downloadFile(file);
+    setStatusText('Sharing is not available here, so the photo was saved instead.', 'success');
+    speak('Sharing is not available in this browser, so the photo was saved instead.', true);
+  }
+}
+
+async function saveImage() {
+  const kind = showingMarked ? 'marked' : 'original';
+  const file = await dataUrlToFile(showingMarked ? markedDataUrl : originalDataUrl, fileName(kind));
+  downloadFile(file);
+  setStatusText('Saved: ' + file.name, 'success');
+  speak('Photo saved.', true);
+}
+
+function downloadFile(file) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// --- RESET ---
 function resetCamera() {
+  if (busy) { speak('Please wait, still working.', true); return; }
   lastDesc = '';
+  originalDataUrl = '';
+  markedDataUrl = '';
+  showingMarked = false;
   resultBox.style.display  = 'none';
   resultText.textContent   = '';
   speakBtn.style.display   = 'none';
   retryBtn.style.display   = 'none';
   previewImg.style.display = 'none';
   previewImg.src = '';
+  markBox.hidden = true;
+  markResult.textContent = '';
+  shareRow.hidden = true;
   viewfinder.style.display = 'block';
-  snapBtn.disabled = false;
   snapLabel.textContent = 'Press to take a photo';
   setStatus('Starting camera...');
   startCamera();
 }
 
 // Start
+loadSettings();
+loadVoices();
 loadApiKey();
 </script>
 </body>
