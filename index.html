@@ -308,7 +308,7 @@
       You can get a free key at:<br>
       <a href="https://aistudio.google.com/app/apikey" target="_blank">aistudio.google.com</a>
     </p>
-    <input type="password" id="api-input" placeholder="AIza..." aria-label="Gemini API key" />
+    <input type="password" id="api-input" placeholder="AQ..." aria-label="Gemini API key" />
     <div id="api-error">Please enter a valid API key.</div>
     <button id="api-save-btn" onclick="saveApiKey()">Save and continue</button>
   </div>
@@ -746,12 +746,16 @@ async function callGemini(base64, promptText, wantJson) {
   };
   if (wantJson) body.generationConfig = { responseMimeType: 'application/json' };
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${GEMINI_KEY}`,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',
+    // the key goes in the x-goog-api-key header, as Google documents for both key types (new AQ. and old AIza)
+    { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY }, body: JSON.stringify(body) }
   );
   if (!res.ok) {
     let msg = 'HTTP ' + res.status;
     try { const err = await res.json(); msg = err?.error?.message || msg; } catch(e) {}
+    // Google is switching off the old key type (AIza); new keys from AI Studio start with AQ.
+    if ((res.status === 400 || res.status === 401 || res.status === 403) && GEMINI_KEY.startsWith('AIza'))
+      msg += ' — This looks like an older key (it starts with AIza). Google is switching those off: create a new key in Google AI Studio (it will start with AQ.) and enter it in Settings.';
     throw new Error(msg);
   }
   const data = await res.json();

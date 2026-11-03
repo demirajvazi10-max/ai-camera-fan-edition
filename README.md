@@ -64,6 +64,8 @@ Built to be fully usable by blind users (TalkBack, JAWS, NVDA, VoiceOver) and si
 2. Sign in and create a free key
 3. Paste it into the app when prompted
 
+New keys start with `AQ.` — since May 2026 Google AI Studio makes only this kind. Older keys that start with `AIza` are being switched off by Google; if yours stops working, create a new one and enter it again (⚙️ Settings → Change API key). The app sends the key in the `x-goog-api-key` header, so both kinds work for as long as Google accepts them.
+
 ## 🚀 Run it yourself
 
 ### Option 1 — Deploy to GitHub Pages (recommended, works on any phone)
